@@ -70,6 +70,21 @@ Yang berubah hanya bagian yang memang tidak bisa jalan di jaringan IPv6-only:
   alamat IPv6 dari access.log Xray (bentuk `[2001:db8::1]:port` maupun polos),
   dan loopback `::1` dikecualikan sama seperti `127.0.0.1`.
 
+## 11. Sertifikat: acme.sh standalone harus mendengar di IPv6
+- `--issue ... --standalone` ditambah flag `--listen-v6` (setup.sh/upcloud.sh).
+  Tanpa flag ini server standalone acme.sh (socat) hanya bind IPv4, sehingga
+  validasi HTTP-01 Let's Encrypt tidak pernah sampai di server IPv6-only dan
+  sertifikat gagal terbit (xray.crt kosong → nginx & HAProxy gagal start).
+  *Ditemukan dari uji install pertama di server IPv6-only, 2026-11-30.*
+
+## 12. HAProxy: bind publik harus `:::`
+- `fodder/Haproxy/haproxy.cfg`: `bind *:80`, `bind *:443`, `bind *:8080`
+  diganti `bind :::80`, `bind :::443`, `bind :::8080`. Di HAProxy, `*` berarti
+  IPv4 saja (0.0.0.0) — di server IPv6-only HAProxy terlihat "jalan" tapi
+  tidak ada trafik IPv6 yang bisa masuk (Cloudflare membalas 521).
+  Bind `:::` bersifat dual-stack, jadi tetap aman di server yang punya IPv4.
+  *Ditemukan dari uji install pertama di server IPv6-only, 2026-11-30.*
+
 ## Yang sengaja TIDAK diubah
 - `bbr.sh` (sysctl `net.ipv4.tcp_*` tetap berlaku untuk stack TCP kedua famili).
 - `fodder/route.sh` (helper routing NIC provider UpCloud).
