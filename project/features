@@ -195,10 +195,13 @@ printf "    \n"
 {
 systemctl stop nginx >/dev/null 2>&1
 systemctl stop haproxy >/dev/null 2>&1
-server_ip=$(curl -s ipv4.icanhazip.com)
-domain_ip=$(getent ahosts $new_domain | awk '{print $1}' | head -n 1)
+server_ip=$(ip -6 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
+[ -z "$server_ip" ] && server_ip=$(curl -s --connect-timeout 8 https://ipv6.icanhazip.com)
+domain_ip=$(getent ahosts $new_domain | awk '{print $1}' | grep -m1 ':' || getent ahosts $new_domain | awk '{print $1}' | head -n 1)
 if [ "$server_ip" != "$domain_ip" ]; then
 echo -e ""
+echo -e "  ${red}Error: Domain $new_domain mengarah ke ${domain_ip:-tidak-terdeteksi}, sedangkan IPv6 server ini ${server_ip:-tidak-terdeteksi}${neutral}"
+echo -e "  ${yellow}Pastikan AAAA record domain menunjuk ke IPv6 server & proxy Cloudflare mati (DNS only) saat ganti domain.${neutral}"
 systemctl start nginx >/dev/null 2>&1
 systemctl start haproxy >/dev/null 2>&1
 return 1
@@ -220,11 +223,19 @@ return 1
 fi
 /root/.acme.sh/acme.sh --upgrade --auto-upgrade >/dev/null 2>&1
 /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >/dev/null 2>&1
-/root/.acme.sh/acme.sh --issue -d $new_domain --standalone -k ec-256 >/dev/null 2>&1
+/root/.acme.sh/acme.sh --issue -d $new_domain --standalone --listen-v6 -k ec-256 --force >/dev/null 2>&1
 /root/.acme.sh/acme.sh --installcert -d $new_domain --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key --ecc >/dev/null 2>&1
+if ! grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+echo -e ""
+echo -e "  ${red}Error: Sertifikat gagal diterbitkan (xray.crt kosong). Cek AAAA record domain & pastikan port 80 bebas.${neutral}"
+systemctl start nginx >/dev/null 2>&1
+systemctl start haproxy >/dev/null 2>&1
+return 1
+fi
 cat /etc/xray/xray.crt /etc/xray/xray.key | tee /etc/haproxy/yha.pem >/dev/null 2>&1
 chown www-data:www-data /etc/xray/xray.key >/dev/null 2>&1
 chown www-data:www-data /etc/xray/xray.crt >/dev/null 2>&1
+systemctl reset-failed haproxy nginx >/dev/null 2>&1
 systemctl restart haproxy >/dev/null 2>&1
 systemctl restart nginx >/dev/null 2>&1
 } &
@@ -240,6 +251,64 @@ fi
 echo -e "  ${yellow}Restart VPS untuk menerapkan perubahan${neutral}"
 else
 echo -e "\n${red}Gagal memperbarui domain dan sertifikat SSL${neutral}"
+fi
+echo -e "${orange}─────────────────────────────────────────${neutral}"
+read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu"
+}
+
+renew_cert() {
+clear
+echo -e "${orange}╔═══════════════════════════════════════════════════════════════════════╗${neutral}"
+echo -e "${orange}║                        ${green}PERBARUI SERTIFIKAT SSL     ${orange}                   ║${neutral}"
+echo -e "${orange}╠═══════════════════════════════════════════════════════════════════════╣${neutral}"
+echo -e ""
+current_domain=$(cat /etc/xray/domain 2>/dev/null)
+if [ -z "$current_domain" ]; then
+echo -e "  ${red}Error: /etc/xray/domain kosong atau tidak ada${neutral}"
+read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali"
+return 1
+fi
+echo -e "  Domain saat ini: ${green}$current_domain${neutral}"
+if [ -f /etc/xray/xray.crt ] && grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+echo -e "  Sertifikat aktif sampai: ${yellow}$(openssl x509 -in /etc/xray/xray.crt -noout -enddate 2>/dev/null | cut -d= -f2)${neutral}"
+else
+echo -e "  ${red}Sertifikat saat ini TIDAK VALID / kosong — nginx & HAProxy kemungkinan mati.${neutral}"
+fi
+echo -e ""
+read -p "  Terbitkan ulang sertifikat untuk domain ini? (y/n): " ans
+if [[ ! $ans =~ ^[Yy]$ ]]; then
+echo -e "\n  ${yellow}Dibatalkan.${neutral}"
+read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu"
+return 0
+fi
+if [ ! -f /root/.acme.sh/acme.sh ]; then
+echo -e "\n  ${red}Error: acme.sh tidak ditemukan di /root/.acme.sh — jalankan setup terlebih dahulu.${neutral}"
+read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu"
+return 1
+fi
+echo -e "\n  ${green}Sedang menerbitkan ulang sertifikat...${neutral}"
+systemctl stop nginx >/dev/null 2>&1
+systemctl stop haproxy >/dev/null 2>&1
+/root/.acme.sh/acme.sh --upgrade --auto-upgrade >/dev/null 2>&1
+/root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >/dev/null 2>&1
+/root/.acme.sh/acme.sh --issue -d $current_domain --standalone --listen-v6 -k ec-256 --force >/dev/null 2>&1
+/root/.acme.sh/acme.sh --installcert -d $current_domain --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key --ecc >/dev/null 2>&1
+if grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+cat /etc/xray/xray.crt /etc/xray/xray.key > /etc/haproxy/yha.pem
+chown www-data:www-data /etc/xray/xray.key >/dev/null 2>&1
+chown www-data:www-data /etc/xray/xray.crt >/dev/null 2>&1
+systemctl reset-failed haproxy nginx >/dev/null 2>&1
+systemctl restart haproxy >/dev/null 2>&1
+systemctl restart nginx >/dev/null 2>&1
+echo -e "\n  ${green}Success: Sertifikat diperbarui - $current_domain${neutral}"
+echo -e "  Berlaku sampai: ${yellow}$(openssl x509 -in /etc/xray/xray.crt -noout -enddate 2>/dev/null | cut -d= -f2)${neutral}"
+echo -e "  Status nginx: $(systemctl is-active nginx) | HAProxy: $(systemctl is-active haproxy)"
+else
+systemctl reset-failed haproxy nginx >/dev/null 2>&1
+systemctl start haproxy >/dev/null 2>&1
+systemctl start nginx >/dev/null 2>&1
+echo -e "\n  ${red}Gagal menerbitkan sertifikat. Pastikan AAAA record $current_domain menunjuk ke IPv6 server ini,${neutral}"
+echo -e "  ${red}proxy Cloudflare mati (DNS only), dan port 80 tidak dipakai proses lain.${neutral}"
 fi
 echo -e "${orange}─────────────────────────────────────────${neutral}"
 read -n 1 -s -r -p "Tekan sembarang tombol untuk kembali ke menu"
@@ -632,10 +701,11 @@ display_features() {
         echo -e "${neutral}${green} [6]${neutral} Mulai Ulang Semua Layanan  ║${neutral}  ${green}[14]${neutral} Mulai Ulang Server"
         echo -e "${neutral}${green} [7]${neutral} Ubah Domain Server"
         echo -e "${neutral}${green} [8]${neutral} Ubah Banner Server"
+        echo -e "${neutral}${green} [15]${neutral} Perbarui Sertifikat SSL (Cert Ulang)"
         echo -e "${neutral}                 ${red} [x]${neutral} Keluar dari Menu Sistem & Fitur${neutral}"
         echo -e "${orange}╚═══════════════════════════════════════════════════════════════════════╝${neutral}"
         echo -e ""
-        echo -ne "   ${green}Pilih menu [1-14] atau ketik 'x' untuk keluar: ${neutral}"
+        echo -ne "   ${green}Pilih menu [1-15] atau ketik 'x' untuk keluar: ${neutral}"
         read menu
         case $menu in
             1) running ;;
@@ -645,6 +715,7 @@ display_features() {
             5) info_port ;;
             6) restart_services ;;
             7) change_domain ;;
+            15) renew_cert ;;
             8) nano /etc/gerhanatunnel.txt; clear ;;
             9) echo -e "${red}PERINGATAN:${neutral} Fitur ini masih ${yellow}eksperimental${neutral}. Bisa menyebabkan kerusakan sistem panel VPN."; read -p " Lanjutkan pembaruan Dropbear? (y/n): " ans; [[ ! $ans =~ ^[Yy]$ ]] && continue; dropbear_update ;;
             10) echo -e "${red}PERINGATAN:${neutral} Pembaruan versi Xray masih ${yellow}eksperimental${neutral}. Pastikan Anda punya backup."; read -p " Lanjutkan update Xray? (y/n): " ans; [[ ! $ans =~ ^[Yy]$ ]] && continue; xray_update ;;

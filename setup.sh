@@ -956,7 +956,23 @@ domain=$(cat /etc/xray/domain)
 # [IPv6-only] --listen-v6 wajib: tanpa ini server standalone acme hanya mendengar di IPv4
 /root/.acme.sh/acme.sh --issue -d $domain --standalone --listen-v6 -k ec-256 --force
 /root/.acme.sh/acme.sh --installcert -d $domain --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key --ecc
-cat /etc/xray/xray.crt /etc/xray/xray.key | tee /etc/haproxy/yha.pem
+# Verifikasi sertifikat benar-benar terbit. Kalau xray.crt kosong, nginx &
+# HAProxy pasti gagal start, jadi coba sekali lagi lalu beri peringatan keras.
+if ! grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+    echo -e "${yellow}Sertifikat belum terbit, mencoba sekali lagi...${neutral}"
+    sleep 5
+    /root/.acme.sh/acme.sh --issue -d $domain --standalone --listen-v6 -k ec-256 --force
+    /root/.acme.sh/acme.sh --installcert -d $domain --fullchainpath /etc/xray/xray.crt --keypath /etc/xray/xray.key --ecc
+fi
+if grep -q "BEGIN CERTIFICATE" /etc/xray/xray.crt 2>/dev/null; then
+    cat /etc/xray/xray.crt /etc/xray/xray.key > /etc/haproxy/yha.pem
+    echo -e "${green}Sertifikat SSL untuk $domain berhasil diterbitkan${neutral}"
+else
+    echo -e "${red}PERINGATAN: Sertifikat SSL GAGAL diterbitkan untuk $domain.${neutral}"
+    echo -e "${red}nginx & HAProxy tidak akan bisa start sampai sertifikat ada. Pastikan AAAA record${neutral}"
+    echo -e "${red}domain menunjuk ke IPv6 server ini & proxy Cloudflare mati (DNS only), lalu perbaiki${neutral}"
+    echo -e "${red}lewat menu: (8) Menu Features -> (15) Perbarui Sertifikat SSL.${neutral}"
+fi
 chown www-data:www-data /etc/xray/xray.key
 chown www-data:www-data /etc/xray/xray.crt
 

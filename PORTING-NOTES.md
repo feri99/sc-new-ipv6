@@ -85,6 +85,26 @@ Yang berubah hanya bagian yang memang tidak bisa jalan di jaringan IPv6-only:
   Bind `:::` bersifat dual-stack, jadi tetap aman di server yang punya IPv4.
   *Ditemukan dari uji install pertama di server IPv6-only, 2026-11-30.*
 
+## 13. Bagian sertifikat di setup.sh diperkeras
+- Setelah `--installcert`, setup.sh sekarang **memverifikasi** `xray.crt`
+  benar-benar berisi sertifikat; kalau kosong, dicoba sekali lagi, dan kalau
+  tetap gagal muncul peringatan keras (dulu kegagalan ini diam saja dan baru
+  ketahuan saat nginx/HAProxy tidak bisa start). `yha.pem` hanya ditulis
+  setelah sertifikat valid (dan private key tidak lagi ikut tercetak ke log
+  instalasi).
+
+## 14. Fitur Ganti Domain diperbaiki + menu Cert Ulang (project/features)
+- `change_domain`: cek IP tidak lagi memakai `ipv4.icanhazip.com` (selalu
+  kosong di server IPv6-only → fitur ini selalu gagal diam-diam). Sekarang IP
+  server diambil dari alamat global IPv6 lokal, IP domain dari record AAAA,
+  dan pesan error ketidakcocokan ditampilkan jelas. Penerbitan sertifikatnya
+  memakai `--listen-v6` + verifikasi sebelum menimpa `yha.pem`, dan ada
+  `reset-failed` sebelum restart (HAProxy bisa kena batas restart systemd).
+- Menu baru **[15] Perbarui Sertifikat SSL (Cert Ulang)**: menerbitkan ulang
+  sertifikat domain saat ini secara paksa (`--force` + `--listen-v6`),
+  memasang ulang ke `/etc/xray/xray.crt` + `/etc/haproxy/yha.pem`, lalu
+  me-restart nginx & HAProxy dan menampilkan masa berlaku sertifikat baru.
+
 ## Yang sengaja TIDAK diubah
 - `bbr.sh` (sysctl `net.ipv4.tcp_*` tetap berlaku untuk stack TCP kedua famili).
 - `fodder/route.sh` (helper routing NIC provider UpCloud).
