@@ -105,6 +105,14 @@ Yang berubah hanya bagian yang memang tidak bisa jalan di jaringan IPv6-only:
   memasang ulang ke `/etc/xray/xray.crt` + `/etc/haproxy/yha.pem`, lalu
   me-restart nginx & HAProxy dan menampilkan masa berlaku sertifikat baru.
 
+## 15. DNS Xray: queryStrategy UseIP
+- Blok `dns` di keempat template: `queryStrategy` diganti `UseIPv6` → `UseIP`
+  agar jawaban DNS berisi A **dan** AAAA. Ini diperlukan aturan routing
+  berbasis IP (mis. membelokkan tujuan IPv4 ke jalur lain) — dengan UseIPv6
+  record A tidak pernah didapat sehingga domain khusus-IPv4 tidak bisa
+  dicocokkan. Perilaku keluar bawaan tidak berubah karena outbound freedom
+  tetap `domainStrategy: UseIPv6` (koneksi langsung tetap mengutamakan IPv6).
+
 ## Yang sengaja TIDAK diubah
 - `bbr.sh` (sysctl `net.ipv4.tcp_*` tetap berlaku untuk stack TCP kedua famili).
 - `fodder/route.sh` (helper routing NIC provider UpCloud).
