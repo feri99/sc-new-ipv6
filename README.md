@@ -51,7 +51,7 @@ Pastikan sudah berada di user `root`, lalu jalankan perintah berikut:
 ```bash
 apt-get update && \
 apt-get --reinstall --fix-missing install -y whois bzip2 gzip coreutils wget screen nscd build-essential && \
-wget --inet4-only --no-check-certificate -O setup.sh https://raw.githubusercontent.com/feri99/sc-new-ipv6/refs/heads/main/setup.sh && \
+wget --inet6-only --no-check-certificate -O setup.sh https://raw.githubusercontent.com/feri99/sc-new-ipv6/refs/heads/main/setup.sh && \
 chmod +x setup.sh && \
 ./setup.sh
 ```

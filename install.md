@@ -4,6 +4,9 @@
 
 Script ini membantu Anda memasang layanan SSH / VPN multi-protokol (VMess, VLESS, Trojan, Shadowsocks, SlowDNS, dsb) secara otomatis disertai utilitas manajemen akun.
 
+> [!IMPORTANT]
+> **Versi IPv6-only** — port dari [feri99/sc-new](https://github.com/feri99/sc-new) untuk server yang **hanya memiliki IPv6 publik** (tanpa IPv4 sama sekali). Semua layanan sama seperti versi aslinya; yang berbeda hanya syarat jaringan & cara unduhnya (lihat [PORTING-NOTES.md](PORTING-NOTES.md)).
+
 ---
 
 ## 📋 Daftar Isi
@@ -23,16 +26,16 @@ Script ini membantu Anda memasang layanan SSH / VPN multi-protokol (VMess, VLESS
 ## 📦 Persiapan
 
 1. **VPS dengan Akses Root**  
-   Pastikan Anda memiliki VPS dengan `akses root`. VPS harus memiliki akses `IPv4 publik`.
+   Pastikan Anda memiliki VPS dengan `akses root`. VPS harus memiliki akses `IPv6 publik` — versi ini memang dibuat untuk server **IPv6-only** (tanpa IPv4).
 2. **Sistem Operasi**  
    Sistem operasi yang didukung:
-   - Ubuntu 20.04, `22.04`, 24.04
-   - Debian 10, `11`, 12
+   - Ubuntu `22.04`, 24.04
+   - Debian `11`, 12, 13
    - Lainnya (belum diuji, gunakan dengan risiko sendiri)
 3. **Domain dan Subdomain**  
-   Harus memiliki domain/subdomain yang mengarah ke `IP VPS Anda` (A record). Contoh: `vpn.example.com`
-4. **Akun Cloudflare (Opsional)**  
-    Jika menggunakan Cloudflare, pastikan proxy dimatikan (ikon awan abu-abu) untuk domain/subdomain yang digunakan.
+   Harus memiliki domain/subdomain yang mengarah ke `alamat IPv6 VPS Anda` (**AAAA record**). Contoh: `vpn.example.com`
+4. **Akun Cloudflare (Disarankan)**  
+    Jika menggunakan Cloudflare, selama proses instalasi pastikan proxy dimatikan (ikon awan abu-abu / DNS only) agar penerbitan sertifikat berjalan lancar. Setelah instalasi selesai, proxy **boleh dinyalakan** (awan oranye) — justru disarankan, supaya klien yang hanya punya IPv4 tetap bisa menjangkau layanan di port 80/443 lewat jaringan Cloudflare.
 5. **Gratis & Open Source**  
    Script ini bersifat open source dan gratis. Tidak ada registrasi IP atau lisensi yang diperlukan untuk melakukan instalasi.
 
@@ -57,7 +60,7 @@ sudo su
 ```bash
 apt-get update && \
 apt-get --reinstall --fix-missing install -y whois bzip2 gzip coreutils wget screen nscd build-essential && \
-wget --inet4-only --no-check-certificate -O setup.sh https://raw.githubusercontent.com/feri99/sc-new-ipv6/refs/heads/main/setup.sh && \
+wget --inet6-only --no-check-certificate -O setup.sh https://raw.githubusercontent.com/feri99/sc-new-ipv6/refs/heads/main/setup.sh && \
 chmod +x setup.sh && \
 screen -S setup ./setup.sh
 ```
@@ -78,7 +81,7 @@ Jika saat proses instalasi (Langkah 1) sesi terminal terputus, jangan jalankan u
   ./setup.sh
   ```
 
-- Masukkan `Domain/Subdomain` yang valid (A record mengarah ke IP VPS) saat diminta.
+- Masukkan `Domain/Subdomain` yang valid (AAAA record mengarah ke alamat IPv6 VPS) saat diminta.
 - Setelah reboot, menu utama akan otomatis muncul. Jika tidak, jalankan perintah:
 
   ```bash
@@ -197,11 +200,11 @@ rm -rf /tmp/cron.txt
 1. Masuk ke dashboard Cloudflare.
 2. Pilih domain/subdomain yang digunakan.
 3. Masuk ke tab `DNS`.
-4. Tambahkan A record:
-   - Type: `A`
+4. Tambahkan AAAA record:
+   - Type: `AAAA`
    - Name: `@` (atau `*` untuk wildcard)
-   - IPv4 address: `IP VPS Anda`
-   - Proxy status: `DNS only` (ikon awan abu-abu)
+   - IPv6 address: `Alamat IPv6 VPS Anda`
+   - Proxy status: `DNS only` (ikon awan abu-abu) selama instalasi; setelah selesai boleh di-proxy (awan oranye)
 5. Simpan perubahan.
 
 ![Screenshot Cloudflare DNS](img/wc.png)
